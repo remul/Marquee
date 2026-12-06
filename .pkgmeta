@@ -8,6 +8,10 @@ ignore:
   - tools
   # Planning notes for development.
   - ROADMAP.md
+  # In-game test checklist for development.
+  - TESTING.md
+  # Developer commands (its TOC line is between #@debug@ markers).
+  - Debug
   # Logo sources for GitHub and CurseForge; only Media/Icon.tga is used in game.
   - Media/Emblem.svg
   - Media/Emblem.png

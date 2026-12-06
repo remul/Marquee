@@ -68,7 +68,7 @@ local ROUNDED_BORDER = ns.MEDIA .. "RoundedBorder"
 local ROUNDED_MARGIN = 10
 
 -- A rounded rectangle filling parent (or, with border, its outline), colored r, g, b, a.
-function ns.CreateRoundedTexture(parent, layer, subLevel, r, g, b, a, border)
+local function CreateRoundedTexture(parent, layer, subLevel, r, g, b, a, border)
     local texture = parent:CreateTexture(nil, layer, nil, subLevel)
     texture:SetTexture(border and ROUNDED_BORDER or ROUNDED_FILL)
     texture:SetTextureSliceMargins(ROUNDED_MARGIN, ROUNDED_MARGIN, ROUNDED_MARGIN, ROUNDED_MARGIN)
@@ -88,12 +88,12 @@ local CARD_OUTLINE_ALPHA, CARD_OUTLINE_HOVER_ALPHA = 0.45, 0.85
 
 function ns.CreateCardFill(parent)
     local r, g, b = CARD_FILL:GetRGB()
-    return ns.CreateRoundedTexture(parent, "BACKGROUND", 0, r, g, b, CARD_FILL_ALPHA)
+    return CreateRoundedTexture(parent, "BACKGROUND", 0, r, g, b, CARD_FILL_ALPHA)
 end
 
 function ns.CreateCardOutline(parent)
     local r, g, b = CARD_OUTLINE:GetRGB()
-    return ns.CreateRoundedTexture(parent, "BORDER", -1, r, g, b, CARD_OUTLINE_ALPHA, true)
+    return CreateRoundedTexture(parent, "BORDER", -1, r, g, b, CARD_OUTLINE_ALPHA, true)
 end
 
 -- Colours a card outline: gold while active, otherwise the plain one, brighter while hovered.
@@ -110,9 +110,10 @@ function ns:Print(...)
     print("|cff33ff99" .. ns.TITLE .. "|r:", ...)
 end
 
+-- With the time (GetTime), so the order and timing of events can be read from the chat.
 function ns:Debug(...)
     if self.db and self.db.debug then
-        self:Print("|cff888888[debug]|r", ...)
+        self:Print(format("|cff888888[debug %.2f]|r", GetTime()), ...)
     end
 end
 
@@ -235,6 +236,29 @@ _G.Marquee_OnAddonCompartmentClick = function()
     ns.OpenTitles()
 end
 
+-- Key bindings (see Bindings.xml), in Marquee's own section of Options > Keybindings, as in
+-- Lineup Trade. A key press is what wearing a title needs (see Titles.WearRandom). The functions
+-- are global for Bindings.xml.
+_G.BINDING_CATEGORY_MARQUEE = ns.TITLE
+_G.BINDING_NAME_MARQUEE_OPEN_TITLES = L["Open your titles"]
+_G.BINDING_NAME_MARQUEE_RANDOM_TITLE = L["Wear a random title"]
+_G.BINDING_NAME_MARQUEE_RANDOM_FAVORITE = L["Wear a random favorite title"]
+
+_G.Marquee_OpenTitles = function()
+    ns:Debug("Key binding: open titles")
+    ns.OpenTitles()
+end
+
+_G.Marquee_WearRandomTitle = function()
+    ns:Debug("Key binding: random title")
+    ns.WearRandomTitle(false)
+end
+
+_G.Marquee_WearRandomFavorite = function()
+    ns:Debug("Key binding: random favorite")
+    ns.WearRandomTitle(true)
+end
+
 -- Slash commands
 SLASH_MARQUEE1 = "/marquee"
 
@@ -250,11 +274,16 @@ SlashCmdList.MARQUEE = function(msg)
     elseif cmd == "debug" then
         ns.db.debug = not ns.db.debug
         ns:Print(L["Debug"], ns.db.debug and L["enabled"] or L["disabled"])
-    else
+    -- The developer commands (status, untagged, test), only in a development copy (see
+    -- Debug/Test.lua).
+    elseif not (ns.Test and ns.Test.HandleCommand(cmd)) then
         ns:Print(L["Commands:"])
         print(L["  /marquee - open your titles"])
         print(L["  /marquee random - wear a random title"])
         print(L["  /marquee random favorite - wear a random favorite title"])
         print(L["  /marquee debug - toggle debug output"])
+        if ns.Test then
+            ns.Test.PrintHelp()
+        end
     end
 end

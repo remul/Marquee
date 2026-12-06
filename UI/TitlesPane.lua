@@ -16,10 +16,6 @@ local pane, searchBox, filterDropdown
 -- The title Enter in the search box wears (see TitleList.GetEnterChoice).
 local enterChoice
 
--- Shows "No Title", the Random rows, the favourite titles, then the others (each in the chosen
--- order, see Titles.Sort), leaving out the titles that don't pass the search and filters. Blizzard's list of titles
--- isn't changed: "No Title" is a copy with its mark, and the Random rows' IDs (below Blizzard's -1)
--- never reach the game (see OnCardClick).
 -- Blizzard's titles without "No Title", sorted: kept while its list and the order stay the same, so
 -- typing a search doesn't sort them all again.
 local sorted = { titles = {} }
@@ -39,20 +35,30 @@ local function GetSortedTitles()
     return sorted.titles
 end
 
+-- Shows "No Title", the Random rows, the favourite titles, then the others (each in the chosen
+-- order, see Titles.Sort), leaving out the titles that don't pass the search and filters.
+-- Blizzard's list of titles isn't changed: "No Title" is a copy with its mark, and the Random rows'
+-- IDs (below Blizzard's -1) never reach the game (see OnCardClick).
 local function FilterList()
     local titles = GetSortedTitles()
-    local favorites, others = TitleList.SplitFavorites(titles, TitleList.GetSearch(searchBox))
+    local search = TitleList.GetSearch(searchBox)
+    local favorites, others = TitleList.SplitFavorites(titles, search)
+    ns:Debug(format('Titles list: %d favorites and %d other titles of %d shown (search "%s", sort %s)',
+        #favorites, #others, #titles, search, Titles.GetSort()))
     enterChoice = TitleList.GetEnterChoice(searchBox, favorites, others)
     TitleList.UpdateSearchCount(searchBox, favorites, others)
     local choices = TitleList.GetRandomRows(titles)
     tinsert(choices, 1, TitleList.CreateChoiceRow(Titles.NO_TITLE))
-    local dataProvider = TitleList.CreateDataProvider({ choices, favorites, others })
+    local dataProvider = TitleList.CreateDataProvider({ choices, favorites, others },
+        TitleList.GetGroupHeaders(others))
     pane.ScrollBox:SetDataProvider(dataProvider, ScrollBoxConstants.RetainScrollPosition)
 end
 
 -- Redraws the list after the search, a filter or a favourite changed.
+-- Only while the list can be seen: the pane stays shown itself while the Character window is
+-- closed, and Blizzard fills the list again when it opens.
 local function Refresh()
-    if pane:IsShown() then
+    if pane:IsVisible() then
         FilterList()
     end
 end
@@ -61,7 +67,7 @@ end
 -- search box) and its star: always on favourites, and on the others while the card is hovered, to
 -- make them one. "No Title" has none.
 local function UpdateCard(button)
-    local hovered = button:IsMouseOver()
+    local hovered = TitleList.IsMouseOverCard(button)
     ns.UpdateCardOutline(button.MarqueeOutline, pane.selected == button.titleId,
         hovered or button.titleId == enterChoice)
     local favorite = Titles.IsFavorite(button.titleId)
@@ -83,7 +89,7 @@ local function CreateStar(button)
         local favorite = not Titles.IsFavorite(button.titleId)
         Titles.SetFavorite(button.titleId, favorite)
         PlaySound(favorite and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
-        Refresh()
+        TitleList.RefreshAll()
     end)
     star:SetScript("OnEnter", function()
         GameTooltip:SetOwner(star, "ANCHOR_RIGHT")
@@ -122,12 +128,12 @@ local function ShowTitleMenu(button)
         local favorite = Titles.IsFavorite(titleID)
         root:CreateButton(favorite and BATTLE_PET_UNFAVORITE or BATTLE_PET_FAVORITE, function()
             Titles.SetFavorite(titleID, not favorite)
-            Refresh()
+            TitleList.RefreshAll()
         end)
         local hidden = Titles.IsHidden(titleID)
         root:CreateButton(hidden and ns.L["Unhide"] or ns.L["Hide"], function()
             Titles.SetHidden(titleID, not hidden)
-            Refresh()
+            TitleList.RefreshAll()
         end)
 
         local outfits = GetOutfits()
@@ -140,6 +146,7 @@ local function ShowTitleMenu(button)
                     local used = ns.Outfits.GetChoice(outfit.outfitID) == titleID
                     ns.Outfits.SetChoice(outfit.outfitID, used and Titles.KEEP or titleID)
                     ns.Outfits.OnChoiceChanged(outfit.outfitID)
+                    TitleList.RefreshAll()
                 end)
             end
         end
@@ -166,8 +173,6 @@ end
 local function CreateCard(button)
     button.MarqueeFill = ns.CreateCardFill(button)
     button.MarqueeOutline = ns.CreateCardOutline(button)
-    TitleList.AnchorToCard(button.MarqueeFill)
-    TitleList.AnchorToCard(button.MarqueeOutline)
     button.MarqueeStar = CreateStar(button)
     button.MarqueeStar:SetPoint("RIGHT", button.MarqueeFill, "RIGHT", -6, 0)
     button:GetHighlightTexture():SetAlpha(0)
@@ -202,6 +207,7 @@ local function UpdateButton(button, elementData)
         CreateCard(button)
     end
     TitleList.UpdateDivider(button, elementData.dividerAfter == true)
+    TitleList.UpdateHeader(button, elementData.header, button.MarqueeFill, button.MarqueeOutline)
     for _, key in ipairs(BLIZZARD_REGIONS) do
         button[key]:Hide()
     end
@@ -221,7 +227,7 @@ end
 
 -- The gear next to the search box: the order of the titles (for all characters), this character's
 -- settings, and a button at the bottom for the account's settings in Blizzard's Options (which
--- can't be opened in combat).
+-- can't be opened in combat), where Marquee has them (see Options).
 local function ShowOptionsMenu(button)
     MenuUtil.CreateContextMenu(button, function(_, root)
         root:AddMenuAcquiredCallback(function()
@@ -242,24 +248,26 @@ local function ShowOptionsMenu(button)
                 return Titles.GetSort() == sort[1]
             end, function()
                 Titles.SetSort(sort[1])
-                Refresh()
+                TitleList.RefreshAll()
             end)
         end
 
         root:CreateDivider()
         root:CreateTitle(UnitName("player"))
         local ownFavorites = root:CreateCheckbox(ns.L["Own favorites for this character"], function()
-            -- (== true only tells the IDE it's a boolean; it can't follow functions on ns.)
-            return Titles.HasOwnFavorites() == true
+            return Titles.HasOwnFavorites()
         end, function()
             Titles.SetOwnFavorites(not Titles.HasOwnFavorites())
-            Refresh()
+            TitleList.RefreshAll()
         end)
         ownFavorites:SetTooltip(function(tooltip, elementDescription)
             GameTooltip_SetTitle(tooltip, MenuUtil.GetElementText(elementDescription))
             GameTooltip_AddNormalLine(tooltip, ns.L["This character keeps its own favorite titles. Off: it shares the favorites of your other characters. Both lists are kept when you switch."])
         end)
 
+        if not ns.Options:HasCategory() then
+            return
+        end
         root:CreateDivider()
         local open = root:CreateButton(ns.L["Open Options"], function()
             ns.Options:Open()
@@ -303,7 +311,7 @@ local function CreateHeader()
     filterDropdown:SetPoint("TOPLEFT", pane, "TOPLEFT", 4, -6)
     -- As wide as the list with its scroll bar.
     filterDropdown:SetPoint("RIGHT", pane, "RIGHT", 16, 0)
-    TitleList.SetupFilterDropdown(filterDropdown, Refresh)
+    TitleList.SetupFilterDropdown(filterDropdown, GetSortedTitles)
 
     local optionsButton = CreateOptionsButton()
     optionsButton:SetPoint("TOPRIGHT", filterDropdown, "BOTTOMRIGHT", 5, -8)
@@ -339,4 +347,11 @@ function TitlesPane:Setup()
 
     hooksecurefunc("PaperDollTitlesPane_UpdateScrollBox", FilterList)
     hooksecurefunc("PaperDollTitlesPane_InitButton", UpdateButton)
+    TitleList.AddRefresh(Refresh)
+    -- The search starts empty each time the list opens, as the outfit picker's does. Blizzard fills
+    -- the list again when it shows.
+    pane:HookScript("OnHide", function()
+        searchBox:ClearFocus()
+        searchBox:SetText("")
+    end)
 end

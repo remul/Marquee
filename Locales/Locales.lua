@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Translations. Strings are looked up by their English text, e.g. L["Load Team"]; without a
+-- Translations. Strings are looked up by their English text, e.g. L["Random"]; without a
 -- translation for the client's language the English text is used, so nothing ever shows up empty.
 -- Each language has its own file that calls ns.RegisterLocale (see deDE.lua).
 local L = setmetatable({}, {

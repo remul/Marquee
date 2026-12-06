@@ -5,9 +5,9 @@ local Titles = ns.Titles
 -- A title for each transmog outfit, chosen in the transmog window's character preview (see
 -- OutfitPicker) and worn when the outfit is put on by hand: from the transmog window (its icon, or
 -- saving changes to it, which puts it on too), or with the outfit on an action bar (click or key):
--- Blizzard's, Dominos', or one made with LibActionButton (Bartender, ElvUI). Choosing a title for the outfit you're wearing wears it right away. Setting a
--- title needs a click or key press, so outfits the game switches to by itself (situations) wear
--- their title later (see SituationTitles).
+-- Blizzard's, Dominos', or one made with LibActionButton (Bartender, ElvUI). Choosing a title for
+-- the outfit you're wearing wears it right away. Setting a title needs a click or key press, so
+-- outfits the game switches to by itself (situations) wear their title later (see SituationTitles).
 local Outfits = {}
 ns.Outfits = Outfits
 

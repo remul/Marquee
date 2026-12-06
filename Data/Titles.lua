@@ -61,17 +61,28 @@ function Titles.GetActivityName(activity)
     return ACTIVITY_LABELS[activity]() or ACTIVITY_FALLBACKS[activity] or activity
 end
 
--- A title's expansion (nil if it's newer than the data) and activity ("other" if unknown).
+-- The highest title ID the data knows. Titles get their IDs in the order they're added, so a higher
+-- one came with a patch after the data was made: from the newest expansion.
+local lastKnownTitleID = 0
+for titleID in pairs(ns.TitleData.titles) do
+    lastKnownTitleID = math.max(lastKnownTitleID, titleID)
+end
+
+-- A title's expansion (nil if the data doesn't know it and it isn't newer than the data) and
+-- activity ("other" if unknown).
 function Titles.GetTags(titleID)
     local tags = ns.TitleData.titles[titleID]
     if tags then
         return tags[1], tags[2]
     end
+    if titleID > lastKnownTitleID then
+        return Titles.NUM_EXPANSIONS - 1, "other"
+    end
     return nil, "other"
 end
 
 -- Filters: expansions and activities that are hidden ([key] = true), saved for the account. Titles
--- the data doesn't know yet have no expansion, so only the activity filter hides them.
+-- without an expansion (see GetTags) are only hidden by the activity filter.
 function Titles.IsExpansionShown(expansion)
     return not ns.db.hiddenExpansions[expansion]
 end
@@ -153,8 +164,8 @@ Titles.SORT_ACTIVITY = "activity"
 
 local activityOrder = tInvert(Titles.ACTIVITIES)
 
--- A title's place in the chosen order, before its name: higher expansions first (titles newer than
--- the data count as the newest), activities by their menu order.
+-- A title's place in the chosen order, before its name: higher expansions first (titles without
+-- one count as the newest), activities by their menu order.
 local function GetSortKey(titleID, sort)
     local expansion, activity = Titles.GetTags(titleID)
     if sort == Titles.SORT_EXPANSION then
@@ -175,6 +186,33 @@ end
 
 function Titles.SetSort(sort)
     ns.db.titleSort = sort
+end
+
+-- The group of titles without an expansion, while sorted by expansion.
+local NO_EXPANSION = "none"
+
+-- The group a title is in for the chosen order: its expansion (NO_EXPANSION without one) or its
+-- activity. Nil while sorted by name, which has no groups.
+function Titles.GetGroup(titleID)
+    local sort = Titles.GetSort()
+    if sort == Titles.SORT_NAME then
+        return nil
+    end
+    local expansion, activity = Titles.GetTags(titleID)
+    if sort == Titles.SORT_EXPANSION then
+        return expansion or NO_EXPANSION
+    end
+    return activity
+end
+
+-- A group's name (see GetGroup): the expansion's or activity's.
+function Titles.GetGroupName(group)
+    if group == NO_EXPANSION then
+        return UNKNOWN
+    elseif type(group) == "number" then
+        return Titles.GetExpansionName(group)
+    end
+    return Titles.GetActivityName(group)
 end
 
 -- Sorts titles ({ id, name } each) in the chosen order.
@@ -208,6 +246,23 @@ end
 -- True if the title's name contains the (lowercase) search.
 Titles.NameMatches = Contains
 
+-- Whether each expansion's and activity's name contains the search, worked out once per search
+-- rather than for every title: [expansion or activity] = true or false.
+local tagSearch, tagMatches = nil, {}
+
+local function TagMatches(tag, getName, search)
+    if search ~= tagSearch then
+        tagSearch = search
+        wipe(tagMatches)
+    end
+    local matches = tagMatches[tag]
+    if matches == nil then
+        matches = Contains(getName(tag), search)
+        tagMatches[tag] = matches
+    end
+    return matches
+end
+
 -- True if the title passes the filters (hidden titles too), and its name, expansion or activity
 -- contains the (lowercase) search: "legion" finds Legion's titles, "pvp" the PvP ones.
 function Titles.Passes(titleID, name, search)
@@ -224,8 +279,8 @@ function Titles.Passes(titleID, name, search)
     if search == "" or Contains(name, search) then
         return true
     end
-    return (expansion and Contains(Titles.GetExpansionName(expansion), search))
-        or Contains(Titles.GetActivityName(activity), search)
+    return (expansion and TagMatches(expansion, Titles.GetExpansionName, search))
+        or TagMatches(activity, Titles.GetActivityName, search)
 end
 
 -- Favourite titles, shown first in the list ([titleID] = true): shared by the account's characters,

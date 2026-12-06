@@ -7,6 +7,8 @@ OVERRIDES below, and commit the result:
 
     python3 tools/generate_title_data.py            # current live (retail) build
     python3 tools/generate_title_data.py 12.1.0.69933
+    python3 tools/generate_title_data.py --check    # only say whether the data is up to date
+    python3 tools/generate_title_data.py --report   # also list every title and how it was tagged
 
 Blizzard's data doesn't say where a title comes from, so the tags are worked out in this order
 (later steps win):
@@ -63,6 +65,7 @@ TOP_CATEGORY_ACTIVITY = {
     "Guild": "other",
     "Housing": "collections",
     "Characters": "other",
+    "Talebound": "features",
 }
 
 SUBCATEGORY_ACTIVITY = {
@@ -99,6 +102,7 @@ CATEGORY_EXPANSION = [
     ("Dragonflight", DF), ("Dragon Isle", DF),
     ("War Within", TWW),
     ("Midnight", MIDNIGHT), ("Prey", MIDNIGHT), ("Housing", MIDNIGHT), ("Ritual Sites", MIDNIGHT), ("Void Assaults", MIDNIGHT),
+    ("Talebound", MIDNIGHT),
     ("Classic", CLASSIC), ("Eastern Kingdoms", CLASSIC), ("Kalimdor", CLASSIC),
 ]
 
@@ -236,7 +240,8 @@ OVERRIDES = {
     "Honorary Hara'ti %s": ("reputation", None),
     "%s, Chronicler of the Haranir": ("reputation", None),
     "Darkspear Dasher %s": ("skyriding", None),
-    "%s the Umbral Contender": ("dungeon", None),
+    # No achievement gives it; Kindo'jan's Labyrinth (Midnight's second Delve season) has the others.
+    "%s of the Labyrinth": ("delves", None),
     # Mythic+ titles of Midnight's first season, with IDs from before Midnight's.
     "%s the Umbral": ("dungeon", MIDNIGHT),
     "%s the Umbral Hero": ("dungeon", MIDNIGHT),
@@ -303,8 +308,9 @@ def normalize(name):
 
 
 def rewarded_title_names(reward):
-    """The title names an achievement's reward text gives, e.g. "Title: Matron/Patron"."""
-    match = re.match(r"\s*(?:Seasonal )?(?:Character )?Titles?:\s*(.+)", reward or "")
+    """The title names an achievement's reward text gives, e.g. "Title: Matron/Patron". Other
+    rewards after the title are left out ("Title: The Umbral Contender & Item: Timelost Saddle")."""
+    match = re.match(r"\s*(?:Seasonal )?(?:Character )?Titles?:\s*(.+?)(?:\s+&\s+.*)?$", reward or "")
     if not match:
         return []
     names = [match.group(1)] + re.split(r"\s*(?:/| or )\s*", match.group(1))
@@ -347,6 +353,39 @@ def expansion_for(path):
 
 def expansion_by_id(title_id):
     return max(expansion for first_id, expansion in ID_RANGES if first_id <= title_id)
+
+
+def title_lines(lines):
+    """The title lines of a TitleData.lua, by mask ID: {"780": '[780] = { 11, "quests" }, -- ...'}."""
+    found = {}
+    for line in lines:
+        match = re.match(r"\s*\[(\d+)\] = ", line)
+        if match:
+            found[match.group(1)] = line.strip()
+    return found
+
+
+def check(lines, build):
+    """Compares the data this run would write with Data/TitleData.lua, without writing it. Returns
+    the exit code: 0 if it's up to date, 1 if not."""
+    old_text = OUTPUT.read_text(encoding="utf-8") if OUTPUT.exists() else ""
+    old_build = re.search(r'build = "([^"]*)"', old_text)
+    old, new = title_lines(old_text.splitlines()), title_lines(lines)
+    added = [new[id_] for id_ in sorted(new.keys() - old.keys(), key=int)]
+    removed = [old[id_] for id_ in sorted(old.keys() - new.keys(), key=int)]
+    changed = [f"{old[id_]}\n      now {new[id_]}" for id_ in sorted(old.keys() & new.keys(), key=int)
+               if old[id_] != new[id_]]
+    print(f"Data/TitleData.lua is from build {old_build.group(1) if old_build else '?'}; checked against {build}.")
+    for label, entries in (("new", added), ("gone", removed), ("changed", changed)):
+        if entries:
+            print(f"{len(entries)} titles {label}:")
+            for entry in entries:
+                print("   ", entry)
+    if added or removed or changed:
+        print("Run python3 tools/generate_title_data.py to update it.")
+        return 1
+    print("Up to date: no titles new, gone or changed.")
+    return 0
 
 
 def main():
@@ -423,6 +462,8 @@ def main():
         lines.append(f'        [{title["Mask_ID"]}] = {{ {expansion}, "{activity or "other"}" }}, '
                      f'-- {title["Name_lang"]}')
     lines += ["    },", "}", ""]
+    if "--check" in sys.argv:
+        sys.exit(check(lines, build))
     OUTPUT.parent.mkdir(exist_ok=True)
     OUTPUT.write_text("\n".join(lines), encoding="utf-8")
     print(f"Wrote {OUTPUT} ({len(tags)} titles, build {build}).")

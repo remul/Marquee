@@ -7,8 +7,8 @@ local Outfits = ns.Outfits
 -- specialization, a place, an activity) can't change the title right away, as setting one needs
 -- a click or key press. Their title waits instead, and is worn depending on the setting
 -- (ns.db.situationTitles): with a prompt (ASK), with the next key press or click on the game
--- world or an action button (CLICK), or not at all (OFF). Never in combat: the title waits until it ends. Only the title of
--- the last outfit put on waits.
+-- world or an action button (CLICK), or not at all (OFF). Never in combat: the title waits until
+-- it ends. Only the title of the last outfit put on waits.
 local SituationTitles = {}
 ns.SituationTitles = SituationTitles
 
@@ -76,20 +76,24 @@ end
 
 local Update
 
--- Wears the waiting title. Runs in a click or key press.
+-- Wears the waiting title and says which. Runs in a click or key press (the next one, or the
+-- prompt's Wear).
 local function WearPending()
     local choice = pending.choice
     pending = nil
     Update()
     local titleID = Titles.Wear(choice)
     ns:Debug("Wearing", Titles.GetChoiceName(choice), "for the game's outfit:", titleID or "none to wear")
-    if titleID and ns.db.debug then
+    if not titleID then
+        return
+    end
+    ns:Print(format(L["Your title is now %s."], Titles.GetChoiceName(titleID)))
+    if ns.db.debug then
         -- Shows whether the game took it (it ignores titles set outside a click or key press).
         C_Timer.After(1, function()
             ns:Debug("Title now", GetCurrentTitle(), titleID == GetCurrentTitle() and "(as set)" or "(not as set)")
         end)
     end
-    return titleID
 end
 
 -- A key press or click wears the waiting title. Only from a frame's script run by the input (a key,
@@ -99,10 +103,7 @@ function SituationTitles.OnInput()
     if not listening or not pending or inCombat then
         return
     end
-    local titleID = WearPending()
-    if titleID then
-        ns:Print(format(L["Your title is now %s."], Titles.GetChoiceName(titleID)))
-    end
+    WearPending()
 end
 
 -- Made when first needed, out of combat: passing keys on can't be set in combat, and a keyboard
@@ -207,8 +208,9 @@ function Update()
 end
 
 -- The game put an outfit on: its title waits, if it has one that isn't worn yet. Otherwise a
--- title that waited for the outfit before is dropped.
-local function OnOutfitPutOn(outfitID)
+-- title that waited for the outfit before is dropped. Also called by /marquee test situation (see
+-- Debug/Test.lua).
+function SituationTitles.OnOutfitPutOn(outfitID)
     local choice = Outfits.GetChoice(outfitID)
     if GetMode() == SituationTitles.OFF or choice == Titles.KEEP or IsWorn(choice) or not CanWear(choice) then
         ns:Debug("The game put on outfit", outfitID, "- title unchanged")
@@ -239,7 +241,14 @@ local function Check()
         SituationTitles.Drop()
         return
     end
-    OnOutfitPutOn(outfitID)
+    SituationTitles.OnOutfitPutOn(outfitID)
+end
+
+-- The title waiting to be worn, as the outfit's ID and its choice, or nil.
+function SituationTitles.GetPending()
+    if pending then
+        return pending.outfitID, pending.choice
+    end
 end
 
 -- Drops the waiting title: another one was just worn.

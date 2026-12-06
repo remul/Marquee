@@ -1,0 +1,13 @@
+<Bindings>
+    <!-- Marquee's own section in Options > Keybindings; its name and the binding names are in
+         Core.lua. -->
+    <Binding name="MARQUEE_OPEN_TITLES" category="BINDING_CATEGORY_MARQUEE">
+        Marquee_OpenTitles()
+    </Binding>
+    <Binding name="MARQUEE_RANDOM_TITLE" category="BINDING_CATEGORY_MARQUEE">
+        Marquee_WearRandomTitle()
+    </Binding>
+    <Binding name="MARQUEE_RANDOM_FAVORITE" category="BINDING_CATEGORY_MARQUEE">
+        Marquee_WearRandomFavorite()
+    </Binding>
+</Bindings>

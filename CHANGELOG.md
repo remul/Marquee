@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0
+
+- **Key bindings** to open your titles, wear a random title and wear a random favorite title, in
+  the Marquee section of Options > Keybindings.
+- **Group headers**: sorted by expansion or activity, each group of titles has a header with how
+  many titles it has.
+- **The titles of patches 12.1.5 and 12.1.7** have their expansion and activity, e.g. the Delve
+  titles of Kindo'jan's Labyrinth and the Talebound titles. Titles from later patches count as the
+  newest expansion until Marquee knows them.
+- The Titles list and the outfit title picker show each other's changes (favorites, hidden titles,
+  filters, order) while both are open.
+- The Titles list's search starts empty each time you open it.
+- "Wear" in the outfit title prompt says which title you now wear.
+- Debug messages are switched with `/marquee debug` only; the Options page has the outfit settings.
+- The search is quicker.
+
 ## 0.4.1
 
 - Updated for patch 12.1.7.

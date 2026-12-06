@@ -7,6 +7,22 @@ local Titles = ns.Titles
 local TitleList = {}
 ns.TitleList = TitleList
 
+-- The lists' redraw functions (the Titles list's and the outfit picker's), so a change in one list
+-- to what they share shows in the other too.
+local refreshes = {}
+
+function TitleList.AddRefresh(refresh)
+    refreshes[#refreshes + 1] = refresh
+end
+
+-- Redraws every list, after a change to favourites, hidden titles, the filters, the order or an
+-- outfit's title.
+function TitleList.RefreshAll()
+    for _, refresh in ipairs(refreshes) do
+        refresh()
+    end
+end
+
 -- Title cards: their height and the space between them.
 TitleList.CARD_HEIGHT = 24
 TitleList.CARD_SPACING = 6
@@ -14,6 +30,12 @@ TitleList.CARD_SPACING = 6
 -- card of a group is a taller row with the line below the card, as the lists only hold one kind of
 -- row: this much taller.
 local DIVIDER_SPACE = 12
+-- While sorted by expansion or activity, the first card of each group of other titles has a header
+-- above it (the group's name and how many titles it has), in a row this much taller.
+local HEADER_SPACE = 20
+
+-- The grey of a number of titles (in a header, and in the Filter menu).
+local COUNT_COLOR = CreateColor(0.7, 0.7, 0.7)
 
 -- "No Title" gets the loot window's Pass mark, the Random rows its dice.
 local PASS = "|TInterface\\Buttons\\UI-GroupLoot-Pass-Up:16:16:0:-1|t "
@@ -92,6 +114,7 @@ end
 function TitleList.SetupSearchEnter(searchBox, getChoice, choose, refresh)
     searchBox:SetScript("OnEnterPressed", function()
         local choice = getChoice()
+        ns:Debug("Enter in the search box:", choice and Titles.GetChoiceName(choice) or "no title found")
         searchBox:ClearFocus()
         if choice then
             choose(choice)
@@ -101,35 +124,99 @@ function TitleList.SetupSearchEnter(searchBox, getChoice, choose, refresh)
     searchBox:HookScript("OnEditFocusLost", refresh)
 end
 
+-- Headers for titles ({ id, name } each, in the chosen order) while sorted by expansion or
+-- activity: the first title of each group gets its group's name and how many of titles are in it.
+-- [title] = { name, count }; none while sorted by name.
+function TitleList.GetGroupHeaders(titles)
+    local headers = {}
+    local current, header
+    for _, title in ipairs(titles) do
+        local group = Titles.GetGroup(title.id)
+        if group == nil then
+            return headers
+        end
+        if group ~= current then
+            current = group
+            header = { name = Titles.GetGroupName(group), count = 0 }
+            headers[title] = header
+        end
+        header.count = header.count + 1
+    end
+    return headers
+end
+
 -- A data provider with the rows of each group in turn, each { index, playerTitle } as Blizzard's
--- Titles list has them. The last row of a group gets dividerAfter when more rows follow.
-function TitleList.CreateDataProvider(groups)
+-- Titles list has them. The last row of a group gets dividerAfter when more rows follow, and the
+-- titles in headers (see GetGroupHeaders) their header.
+function TitleList.CreateDataProvider(groups, headers)
     local rows = {}
     for _, group in ipairs(groups) do
         if #group > 0 and #rows > 0 then
             rows[#rows].dividerAfter = true
         end
         for _, row in ipairs(group) do
-            rows[#rows + 1] = { index = #rows + 1, playerTitle = row }
+            rows[#rows + 1] = { index = #rows + 1, playerTitle = row, header = headers[row] }
         end
     end
     return CreateDataProvider(rows)
 end
 
--- Sets up a list's view: rows as tall as a card, plus the divider's space for the last of a group.
+-- Sets up a list's view: rows as tall as a card, plus the space for a header above it and a
+-- divider below it.
 function TitleList.SetupView(view, top, bottom, left, right)
     view:SetElementExtentCalculator(function(_, elementData)
-        return TitleList.CARD_HEIGHT + (elementData.dividerAfter and DIVIDER_SPACE or 0)
+        return TitleList.CARD_HEIGHT + (elementData.header and HEADER_SPACE or 0)
+            + (elementData.dividerAfter and DIVIDER_SPACE or 0)
     end)
     view:SetPadding(top, bottom, left, right, TitleList.CARD_SPACING)
 end
 
--- Puts region (a card's fill or outline) on the card: the top of the row, as tall as a card.
-function TitleList.AnchorToCard(region)
+-- Puts region (a card's fill or outline) on the card: below the row's header space, as tall as a
+-- card.
+local function AnchorToCard(region, headerSpace)
     region:ClearAllPoints()
-    region:SetPoint("TOPLEFT")
-    region:SetPoint("TOPRIGHT")
+    region:SetPoint("TOPLEFT", 0, -headerSpace)
+    region:SetPoint("TOPRIGHT", 0, -headerSpace)
     region:SetHeight(TitleList.CARD_HEIGHT)
+end
+
+-- Only the card can be clicked, not the space for a header above it or a divider below it.
+local function UpdateHitRect(row)
+    row:SetHitRectInsets(0, 0, row.marqueeHeaderSpace or 0, row.marqueeDividerSpace or 0)
+end
+
+-- True while the mouse is over the row's card, not its header or divider space (IsMouseOver's
+-- offsets grow the area at the top and shrink it at the bottom).
+function TitleList.IsMouseOverCard(row)
+    return row:IsMouseOver(-(row.marqueeHeaderSpace or 0), row.marqueeDividerSpace or 0)
+end
+
+-- Shows a row's header (see GetGroupHeaders) above its card, or none, and puts the card's fill and
+-- outline below it.
+function TitleList.UpdateHeader(row, header, fill, outline)
+    if header and not row.MarqueeHeader then
+        local count = row:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+        count:SetPoint("BOTTOMRIGHT", row, "TOPRIGHT", -2, -HEADER_SPACE + 4)
+        count:SetTextColor(COUNT_COLOR:GetRGB())
+        local name = row:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+        name:SetPoint("BOTTOMLEFT", row, "TOPLEFT", 2, -HEADER_SPACE + 4)
+        name:SetPoint("RIGHT", count, "LEFT", -6, 0)
+        name:SetJustifyH("LEFT")
+        name:SetWordWrap(false)
+        row.MarqueeHeader = { name = name, count = count }
+    end
+    if row.MarqueeHeader then
+        row.MarqueeHeader.name:SetShown(header ~= nil)
+        row.MarqueeHeader.count:SetShown(header ~= nil)
+        if header then
+            row.MarqueeHeader.name:SetText(header.name)
+            row.MarqueeHeader.count:SetText(header.count)
+        end
+    end
+    row.marqueeHeaderSpace = header and HEADER_SPACE or 0
+    AnchorToCard(fill, row.marqueeHeaderSpace)
+    AnchorToCard(outline, row.marqueeHeaderSpace)
+    UpdateHitRect(row)
 end
 
 -- A card's text ends this far from the card's right edge, or as far as the star reaches (with a
@@ -148,8 +235,19 @@ function TitleList.FitText(text, fill, starShown)
 end
 
 -- The font size each title fits at, so redrawing a list (scrolling, typing a search) doesn't
--- measure it again: [font .. normal size .. width] = { [text] = size }.
+-- measure it again: [font][normal size][width] = { [text] = size }.
 local fittedSizes = {}
+
+-- The sizes fitted for one font, normal size and width.
+local function GetFittedSizes(font, normalSize, width)
+    local byFont = fittedSizes[font] or {}
+    fittedSizes[font] = byFont
+    local bySize = byFont[normalSize] or {}
+    byFont[normalSize] = bySize
+    local sizes = bySize[width] or {}
+    bySize[width] = sizes
+    return sizes
+end
 
 -- Gives a title too long for its card (fill) a smaller font, so it fits without the star. Showing
 -- the star doesn't change the size: the title ends in "..." then. Call it when the text or the
@@ -168,12 +266,7 @@ function TitleList.FitFont(text, fill)
         text:SetFont(font, normalSize, flags)
         return
     end
-    local key = font .. normalSize .. ":" .. floor(available)
-    local sizes = fittedSizes[key]
-    if not sizes then
-        sizes = {}
-        fittedSizes[key] = sizes
-    end
+    local sizes = GetFittedSizes(font, normalSize, floor(available))
     local title = text:GetText() or ""
     local fitted = sizes[title]
     if not fitted then
@@ -213,7 +306,8 @@ function TitleList.UpdateDivider(row, shown)
     if row.MarqueeDivider then
         row.MarqueeDivider:SetShown(shown)
     end
-    row:SetHitRectInsets(0, 0, 0, shown and DIVIDER_SPACE or 0)
+    row.marqueeDividerSpace = shown and DIVIDER_SPACE or 0
+    UpdateHitRect(row)
 end
 
 -- Rows that do something rather than being a title (IDs below 1) are white, titles gold, hidden
@@ -224,15 +318,15 @@ function TitleList.SetTextColor(fontString, choice)
     fontString:SetTextColor(color:GetRGB())
 end
 
--- Counts how many of the character's titles each expansion and activity has, into expansions and
--- activities ([key] = count). Hidden titles count as the Filter menu's Hidden titles choice shows
--- them.
-local function CountTitles(expansions, activities)
+-- Counts how many of titles (the character's, { id, name } each) each expansion and activity has,
+-- into expansions and activities ([key] = count). Hidden titles count as the Filter menu's Hidden
+-- titles choice shows them.
+local function CountTitles(titles, expansions, activities)
     wipe(expansions)
     wipe(activities)
-    for _, titleID in ipairs(Titles.GetKnownTitleIDs()) do
-        if Titles.PassesHidden(titleID) then
-            local expansion, activity = Titles.GetTags(titleID)
+    for _, title in ipairs(titles) do
+        if Titles.PassesHidden(title.id) then
+            local expansion, activity = Titles.GetTags(title.id)
             if expansion then
                 expansions[expansion] = (expansions[expansion] or 0) + 1
             end
@@ -242,10 +336,9 @@ local function CountTitles(expansions, activities)
 end
 
 -- Space between a checkbox's box and its name (as Blizzard's MenuVariants.CreateCheckbox sets it),
--- between the name and its number of titles, and the number's grey.
+-- and between the name and its number of titles.
 local CHECKBOX_TEXT_GAP = 7
 local COUNT_GAP = 12
-local COUNT_COLOR = CreateColor(0.7, 0.7, 0.7)
 
 -- Shows an option's number of titles (from counts) in grey at the right edge of the menu, so the
 -- numbers line up. Read when the submenu opens, so a change to Hidden titles shows. Returns the
@@ -291,12 +384,14 @@ end
 -- Makes dropdown (a WowStyle1FilterDropdownTemplate) the Filter button: expansions and activities,
 -- each with how many titles the character has there (not narrowed by the other filter or the
 -- search), and whether hidden titles show, with the reset button while something is filtered.
--- changed() runs after every change. The filters are the same everywhere (see Titles).
-function TitleList.SetupFilterDropdown(dropdown, changed)
+-- getTitles() gives the list's titles ({ id, name } each) to count. The filters are the same
+-- everywhere (see Titles), so every list is redrawn after a change.
+function TitleList.SetupFilterDropdown(dropdown, getTitles)
+    local changed = TitleList.RefreshAll
     dropdown:SetText(FILTER)
     dropdown:SetupMenu(function(_, root)
         local expansionCounts, activityCounts = {}, {}
-        CountTitles(expansionCounts, activityCounts)
+        CountTitles(getTitles(), expansionCounts, activityCounts)
         -- Newest expansion first.
         local expansions = {}
         for expansion = Titles.NUM_EXPANSIONS - 1, 0, -1 do
@@ -316,7 +411,7 @@ function TitleList.SetupFilterDropdown(dropdown, changed)
                 return Titles.GetHiddenMode() == mode[1]
             end, function()
                 Titles.SetHiddenMode(mode[1])
-                CountTitles(expansionCounts, activityCounts)
+                CountTitles(getTitles(), expansionCounts, activityCounts)
                 changed()
                 return MenuResponse.Refresh
             end)

@@ -22,9 +22,10 @@ local knownTitles = {}
 -- The title Enter in the search box chooses (see TitleList.GetEnterChoice).
 local enterChoice
 
+-- The outfit shown, or nil: none, or the game hides it from addons (e.g. in combat).
 local function GetOutfitID()
     local outfitID = C_TransmogOutfitInfo.GetCurrentlyViewedOutfitID()
-    if outfitID and outfitID > 0 then
+    if outfitID and not ns.Client.IsSecret(outfitID) and outfitID > 0 then
         return outfitID
     end
 end
@@ -45,12 +46,20 @@ local function UpdateSelector()
     ns.UpdateCardOutline(selector.Outline, picker and picker:IsShown(), selector:IsMouseOver())
 end
 
+-- The order knownTitles are sorted in (see Titles.GetSort).
+local knownSort
+
+local function SortKnownTitles()
+    Titles.Sort(knownTitles)
+    knownSort = Titles.GetSort()
+end
+
 local function ReadKnownTitles()
     knownTitles = {}
     for _, titleID in ipairs(Titles.GetKnownTitleIDs()) do
         knownTitles[#knownTitles + 1] = { id = titleID, name = Titles.GetChoiceName(titleID) }
     end
-    Titles.Sort(knownTitles)
+    SortKnownTitles()
 end
 
 -- The rows: Don't change, No Title, Random, Random Favorite, then the character's titles
@@ -66,7 +75,8 @@ local function Refresh()
     for _, row in ipairs(TitleList.GetRandomRows(knownTitles)) do
         choices[#choices + 1] = row
     end
-    scrollBox:SetDataProvider(TitleList.CreateDataProvider({ choices, favorites, others }),
+    scrollBox:SetDataProvider(TitleList.CreateDataProvider({ choices, favorites, others },
+        TitleList.GetGroupHeaders(others)),
         ScrollBoxConstants.RetainScrollPosition)
 end
 
@@ -86,15 +96,13 @@ end
 -- Enter would choose is highlighted like a hovered one.
 local function UpdateRow(row)
     ns.UpdateCardOutline(row.Outline, row.choice == GetChoice(),
-        row:IsMouseOver() or row.choice == enterChoice)
+        TitleList.IsMouseOverCard(row) or row.choice == enterChoice)
 end
 
 local function InitRow(row, elementData)
     if not row.Outline then
         row.Fill = ns.CreateCardFill(row)
         row.Outline = ns.CreateCardOutline(row)
-        TitleList.AnchorToCard(row.Fill)
-        TitleList.AnchorToCard(row.Outline)
         row.Star = row:CreateTexture(nil, "ARTWORK")
         row.Star:SetSize(11, 11)
         row.Star:SetPoint("RIGHT", row.Fill, "RIGHT", -9, 0)
@@ -120,6 +128,7 @@ local function InitRow(row, elementData)
         end)
     end
     TitleList.UpdateDivider(row, elementData.dividerAfter == true)
+    TitleList.UpdateHeader(row, elementData.header, row.Fill, row.Outline)
     local title = elementData.playerTitle
     row.choice = title.id
     row.Text:SetText(title.name)
@@ -151,7 +160,9 @@ local function CreatePicker()
     filterDropdown:SetHeight(22)
     filterDropdown:SetPoint("TOPLEFT", PADDING, -PADDING)
     filterDropdown:SetPoint("RIGHT", -PADDING, 0)
-    TitleList.SetupFilterDropdown(filterDropdown, Refresh)
+    TitleList.SetupFilterDropdown(filterDropdown, function()
+        return knownTitles
+    end)
 
     searchBox = CreateFrame("EditBox", nil, picker, "SearchBoxTemplate")
     -- The search box's frame starts a little left of its field, so it's moved right to line up.
@@ -249,6 +260,16 @@ function OutfitPicker:Setup()
     ns:RegisterEvent("KNOWN_TITLES_UPDATE", function()
         if picker:IsShown() then
             ReadKnownTitles()
+            Refresh()
+        end
+        UpdateSelector()
+    end)
+    -- A change in the Titles list (favourites, the order, an outfit's title...) shows here too.
+    TitleList.AddRefresh(function()
+        if picker:IsShown() then
+            if knownSort ~= Titles.GetSort() then
+                SortKnownTitles()
+            end
             Refresh()
         end
         UpdateSelector()

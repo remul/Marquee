@@ -3,7 +3,7 @@ local L = ns.L
 
 -- Marquee's category in Blizzard's Options (AddOns tab), with the account's settings in ns.db,
 -- grouped under section headers. Settings for one character are in the gear menu above the Titles
--- list instead (see TitlesPane).
+-- list instead (see TitlesPane). Debug messages are switched with /marquee debug.
 local Options = {}
 ns.Options = Options
 
@@ -11,10 +11,6 @@ local category, layout
 
 local function Register(key, varType, label, default)
     return Settings.RegisterAddOnSetting(category, "Marquee_" .. key, key, ns.db, varType, label, default)
-end
-
-local function AddCheckbox(key, label, tooltip)
-    Settings.CreateCheckbox(category, Register(key, Settings.VarType.Boolean, label, false), tooltip)
 end
 
 -- A dropdown; options is a list of { value, label, tooltip }. Returns the setting.
@@ -49,23 +45,25 @@ local function AddOutfitSettings()
     situationTitles:SetValueChangedCallback(SituationTitles.OnModeChanged)
 end
 
--- Called once ns.db is loaded.
+-- Called once ns.db is loaded. All of the settings are for outfit titles, so there's no category
+-- where the game doesn't have Retail's outfits (see Client).
 function Options:Setup()
-    category, layout = Settings.RegisterVerticalLayoutCategory(ns.TITLE)
-    -- Outfit titles only where the game has Retail's outfits (see Client).
-    if ns.Client.hasOutfits then
-        AddOutfitSettings()
+    if not ns.Client.hasOutfits then
+        return
     end
-
-    AddSection(L["Development"])
-    AddCheckbox("debug", L["Debug messages in chat"], L["Shows details in chat, for troubleshooting."])
-
+    category, layout = Settings.RegisterVerticalLayoutCategory(ns.TITLE)
+    AddOutfitSettings()
     Settings.RegisterAddOnCategory(category)
+end
+
+-- True if Marquee has a category in Blizzard's Options.
+function Options:HasCategory()
+    return category ~= nil
 end
 
 -- Blizzard's Options can't be opened in combat.
 function Options:Open()
-    if InCombatLockdown() then
+    if not category or InCombatLockdown() then
         return
     end
     Settings.OpenToCategory(category:GetID())

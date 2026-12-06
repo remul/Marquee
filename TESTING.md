@@ -56,6 +56,10 @@ part in WoW Forever.
 - [ ] The search is empty again after closing and opening the Character window.
 - [ ] Filter: expansions and activities with their counts, Check All / Uncheck All, Hidden titles
       (hide, only, all), and the reset button.
+- [ ] While filters hide titles: the empty search box says "Search 42 of 142 titles", and the last
+      row "Reset filters" resets them (the text fits the row); while searching, the row only
+      shows when the filters hide titles that match. Titles hidden by hand don't count. Also in
+      the outfit picker.
 - [ ] Gear menu: Sort by name, expansion and activity. Sorted by expansion or activity, each group
       has a header with its count; groups emptied by the search or a filter lose their header.
 - [ ] Hovering and clicking cards, also right below a header and above a divider: only the card
@@ -64,14 +68,17 @@ part in WoW Forever.
       switches between the character's and the shared list.
 - [ ] Right-click: Favorite, Hide / Unhide, Use for outfit (Retail).
 - [ ] No Title, Random and Random Favorite (only with a favorite) work.
+- [ ] Previous title: after changing your title (from the list, Random, an outfit), the row below
+      Random shows the title you wore before, with "Previous title" in its tooltip. Clicking it
+      wears that title and says so; clicking again swaps back. No row before the first change.
 - [ ] Long titles get a smaller font, or end in "..." with the whole title in the tooltip.
 
 ### Key bindings and commands
 
 - [ ] Options > Keybindings has a Marquee section: open titles, random title, random favorite.
-- [ ] Each binding works, and the random ones say which title you now wear.
-- [ ] `/marquee`, `/marquee random`, `/marquee random favorite` and `/marquee help` (lists the
-      commands, and the developer ones in a development copy).
+- [ ] Each binding works, and the random and previous ones say which title you now wear.
+- [ ] `/marquee`, `/marquee random`, `/marquee random favorite`, `/marquee previous` and
+      `/marquee help` (lists the commands, and the developer ones in a development copy).
 - [ ] The addon compartment entry opens the Titles list.
 
 ### Outfit titles (Retail)

@@ -36,21 +36,25 @@ local function GetSortedTitles()
 end
 
 -- Shows "No Title", the Random rows, the favourite titles, then the others (each in the chosen
--- order, see Titles.Sort), leaving out the titles that don't pass the search and filters.
+-- order, see Titles.Sort), leaving out the titles that don't pass the search and filters, and
+-- Reset filters while the filters hide some.
 -- Blizzard's list of titles isn't changed: "No Title" is a copy with its mark, and the Random rows'
 -- IDs (below Blizzard's -1) never reach the game (see OnCardClick).
 local function FilterList()
     local titles = GetSortedTitles()
     local search = TitleList.GetSearch(searchBox)
-    local favorites, others = TitleList.SplitFavorites(titles, search)
-    ns:Debug(format('Titles list: %d favorites and %d other titles of %d shown (search "%s", sort %s)',
-        #favorites, #others, #titles, search, Titles.GetSort()))
+    local favorites, others, filtered = TitleList.SplitFavorites(titles, search)
+    ns:Debug(format('Titles list: %d favorites and %d other titles of %d shown, %d hidden by filters'
+        .. ' (search "%s", sort %s)', #favorites, #others, #titles, filtered, search, Titles.GetSort()))
     enterChoice = TitleList.GetEnterChoice(searchBox, favorites, others)
-    TitleList.UpdateSearchCount(searchBox, favorites, others)
+    TitleList.UpdateSearchCount(searchBox, #favorites + #others, filtered)
     local choices = TitleList.GetRandomRows(titles)
     tinsert(choices, 1, TitleList.CreateChoiceRow(Titles.NO_TITLE))
-    local dataProvider = TitleList.CreateDataProvider({ choices, favorites, others },
-        TitleList.GetGroupHeaders(others))
+    for _, row in ipairs(TitleList.GetPreviousRows()) do
+        choices[#choices + 1] = row
+    end
+    local dataProvider = TitleList.CreateDataProvider({ choices, favorites, others,
+        TitleList.GetResetRows(filtered) }, TitleList.GetGroupHeaders(others))
     pane.ScrollBox:SetDataProvider(dataProvider, ScrollBoxConstants.RetainScrollPosition)
 end
 
@@ -155,8 +159,9 @@ end
 
 -- Turns one of Blizzard's title rows into a card, the first time it's shown: the text takes the
 -- width the check mark had, a star marks favourites, and the outline shows the chosen title.
--- A Random row wears a random title; the others do what Blizzard's do (wear their title). A right
--- click on a title opens its menu (see ShowTitleMenu).
+-- A Random row wears a random title, Previous the title worn before, Reset filters resets them;
+-- the others do what Blizzard's do (wear their title). A right click on a title opens its menu
+-- (see ShowTitleMenu).
 local function OnCardClick(button, mouseButton)
     if mouseButton == "RightButton" then
         if button.titleId > 0 then
@@ -165,6 +170,12 @@ local function OnCardClick(button, mouseButton)
     elseif button.titleId == Titles.RANDOM or button.titleId == Titles.RANDOM_FAVORITE then
         PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
         ns.WearRandomTitle(button.titleId == Titles.RANDOM_FAVORITE)
+    elseif button.titleId == Titles.RESET_FILTERS then
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+        TitleList.ResetFilters()
+    elseif button.titleId == Titles.PREVIOUS then
+        PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+        ns.WearPreviousTitle()
     else
         PlayerTitleButton_OnClick(button)
     end
@@ -189,7 +200,15 @@ local function CreateCard(button)
     end)
     button:HookScript("OnEnter", function()
         UpdateCard(button)
-        TitleList.ShowFullTitle(button, button.text, button.MarqueeFill)
+        if button.titleId == Titles.PREVIOUS then
+            -- Its name is the previous title's; the tooltip says what the row is.
+            GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+            GameTooltip_SetTitle(GameTooltip, ns.L["Previous title"])
+            GameTooltip_AddNormalLine(GameTooltip, Titles.GetChoiceName(Titles.PREVIOUS))
+            GameTooltip:Show()
+        else
+            TitleList.ShowFullTitle(button, button.text, button.MarqueeFill)
+        end
     end)
     button:HookScript("OnLeave", function()
         UpdateCard(button)

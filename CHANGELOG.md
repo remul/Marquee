@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- **Previous title**: go back to the title you wore before, from the row below Random in the
+  Titles list, a key binding or `/marquee previous`. Use it again to swap back: handy after a
+  random title you didn't like.
+- **See when filters hide titles**: the search box says "Search 42 of 142 titles", and the end of
+  the list has **Reset filters**. While you search, it shows when the filters hide titles that
+  match.
+
 ## 0.5.0
 
 - **Key bindings** to open your titles, wear a random title and wear a random favorite title, in

@@ -12,7 +12,8 @@ in your Character window, so there's no new window to open.
 - **Search** your titles by name, expansion or activity. Press Enter to wear the first title
   found.
 - **Filter** your titles by expansion and by activity, like raids, dungeons, Delves, PvP or
-  reputation.
+  reputation. While filters hide titles, the search box says so, and the end of the list has
+  Reset filters.
 - **Sort** your titles by name, expansion or activity. Sorted by expansion or activity, each group
   has a header with how many titles it has.
 - **Favorites:** click the star on a title to keep it at the top of the list. Favorites are shared
@@ -20,6 +21,8 @@ in your Character window, so there's no new window to open.
 - **Hide titles** you never want to see: right-click a title, then Hide. The Filter menu can
   show them again.
 - **Random title:** wear a random title, or a random favorite, with one click or a key binding.
+- **Previous title:** go back to the title you wore before, with one click, a key binding or
+  `/marquee previous`. Use it again to swap back. Handy after a random title you didn't like.
 - **A title for each outfit:** in the transmog window, or by right-clicking a title, pick a title
   for an outfit. When you put the outfit on, you wear its title too. This works from Blizzard's
   action bars, Bartender, Dominos and ElvUI.
@@ -38,13 +41,14 @@ AddOns tab.
 | `/marquee`                 | Open the Titles list               |
 | `/marquee random`          | Wear a random title                |
 | `/marquee random favorite` | Wear a random favorite title       |
+| `/marquee previous`        | Wear the title you wore before     |
 
-The random commands also work in a macro.
+The random and previous commands also work in a macro.
 
 ## Key bindings
 
-In Options > Keybindings, the Marquee section has keys to open your titles, wear a random title and
-wear a random favorite title.
+In Options > Keybindings, the Marquee section has keys to open your titles, wear a random title,
+wear a random favorite title and wear the previous title.
 
 ## Good to know
 

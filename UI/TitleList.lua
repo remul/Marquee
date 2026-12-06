@@ -44,10 +44,15 @@ local MARKS = {
     [Titles.NO_TITLE] = PASS,
     [Titles.RANDOM] = DICE,
     [Titles.RANDOM_FAVORITE] = DICE,
+    -- Reset filters (see GetResetRows) and Previous title (see GetPreviousRows) get Blizzard's refresh
+    -- and undo arrows: atlases without padding, so a little smaller than the textures above to look
+    -- the same size.
+    [Titles.RESET_FILTERS] = "|A:uitools-icon-refresh:14:14:0:-1|a ",
+    [Titles.PREVIOUS] = "|A:common-icon-undo:14:14:0:-1|a ",
 }
 
--- A row for a choice that isn't one title (Titles.KEEP, NO_TITLE, RANDOM, RANDOM_FAVORITE): its
--- name with its mark.
+-- A row for a choice that isn't one title (Titles.KEEP, NO_TITLE, RANDOM, RANDOM_FAVORITE,
+-- RESET_FILTERS, PREVIOUS): its name with its mark.
 function TitleList.CreateChoiceRow(choice)
     return { id = choice, name = (MARKS[choice] or "") .. Titles.GetChoiceName(choice) }
 end
@@ -65,24 +70,61 @@ function TitleList.GetRandomRows(titles)
     return rows
 end
 
--- Splits titles ({ id, name } each, in their order) into favourites and others, leaving out those
--- that don't pass the (lowercase) search and the filters.
-function TitleList.SplitFavorites(titles, search)
-    local favorites, others = {}, {}
-    for _, title in ipairs(titles) do
-        if Titles.Passes(title.id, title.name, search) then
-            tinsert(Titles.IsFavorite(title.id) and favorites or others, title)
-        end
+-- The Previous title row, named after the title worn before the current one, while there is one
+-- (see Titles.GetPrevious). None otherwise.
+function TitleList.GetPreviousRows()
+    if not Titles.GetPrevious() then
+        return {}
     end
-    return favorites, others
+    return { TitleList.CreateChoiceRow(Titles.PREVIOUS) }
 end
 
--- The search box's placeholder: how many titles the list has (that pass the filters), e.g.
--- "Search 142 titles". It only shows while the search is empty, when the list has them all.
-function TitleList.UpdateSearchCount(searchBox, favorites, others)
-    if TitleList.GetSearch(searchBox) == "" then
-        searchBox.Instructions:SetText(format(ns.L["Search %d titles"], #favorites + #others))
+-- Splits titles ({ id, name } each, in their order) into favourites and others, leaving out those
+-- that don't pass the filters and the (lowercase) search. Also returns how many of the titles the
+-- search finds are hidden by the filters: those resetting the filters brings back (not the titles
+-- hidden by hand, which it doesn't show).
+function TitleList.SplitFavorites(titles, search)
+    local favorites, others, filtered = {}, {}, 0
+    for _, title in ipairs(titles) do
+        if Titles.PassesFilters(title.id) then
+            if Titles.MatchesSearch(title.id, title.name, search) then
+                tinsert(Titles.IsFavorite(title.id) and favorites or others, title)
+            end
+        elseif not Titles.IsHidden(title.id) and Titles.MatchesSearch(title.id, title.name, search) then
+            filtered = filtered + 1
+        end
     end
+    return favorites, others, filtered
+end
+
+-- The search box's placeholder: how many titles the list has, e.g. "Search 142 titles", or "Search
+-- 42 of 142 titles" while filters hide some (filtered, see SplitFavorites). It only shows while the
+-- search is empty, when the list has them all.
+function TitleList.UpdateSearchCount(searchBox, shown, filtered)
+    if TitleList.GetSearch(searchBox) ~= "" then
+        return
+    end
+    if filtered > 0 then
+        searchBox.Instructions:SetText(format(ns.L["Search %d of %d titles"], shown, shown + filtered))
+    else
+        searchBox.Instructions:SetText(format(ns.L["Search %d titles"], shown))
+    end
+end
+
+-- The Reset filters row, for the end of a list while filters hide titles the search finds
+-- (filtered, see SplitFavorites; the search box says how many). None otherwise.
+function TitleList.GetResetRows(filtered)
+    if filtered == 0 then
+        return {}
+    end
+    return { TitleList.CreateChoiceRow(Titles.RESET_FILTERS) }
+end
+
+-- Resets the filters, so the lists show all titles again (the Reset filters row, the Filter
+-- button's reset).
+function TitleList.ResetFilters()
+    Titles.ResetFilters()
+    TitleList.RefreshAll()
 end
 
 -- The first of titles ({ id, name } each) whose name contains the search, or nil.
@@ -420,10 +462,7 @@ function TitleList.SetupFilterDropdown(dropdown, getTitles)
     dropdown:SetIsDefaultCallback(function()
         return not Titles.IsFiltered()
     end)
-    dropdown:SetDefaultCallback(function()
-        Titles.ResetFilters()
-        changed()
-    end)
+    dropdown:SetDefaultCallback(TitleList.ResetFilters)
 end
 
 -- The (lowercase) text in a search box.

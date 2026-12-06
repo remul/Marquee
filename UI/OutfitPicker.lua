@@ -63,20 +63,21 @@ local function ReadKnownTitles()
 end
 
 -- The rows: Don't change, No Title, Random, Random Favorite, then the character's titles
--- (favourites first, each in the chosen order) that pass the search and filters.
+-- (favourites first, each in the chosen order) that pass the search and filters, and Reset
+-- filters while the filters hide some.
 local function Refresh()
     if not picker:IsShown() then
         return
     end
-    local favorites, others = TitleList.SplitFavorites(knownTitles, TitleList.GetSearch(searchBox))
+    local favorites, others, filtered = TitleList.SplitFavorites(knownTitles, TitleList.GetSearch(searchBox))
     enterChoice = TitleList.GetEnterChoice(searchBox, favorites, others)
-    TitleList.UpdateSearchCount(searchBox, favorites, others)
+    TitleList.UpdateSearchCount(searchBox, #favorites + #others, filtered)
     local choices = { TitleList.CreateChoiceRow(Titles.KEEP), TitleList.CreateChoiceRow(Titles.NO_TITLE) }
     for _, row in ipairs(TitleList.GetRandomRows(knownTitles)) do
         choices[#choices + 1] = row
     end
-    scrollBox:SetDataProvider(TitleList.CreateDataProvider({ choices, favorites, others },
-        TitleList.GetGroupHeaders(others)),
+    scrollBox:SetDataProvider(TitleList.CreateDataProvider({ choices, favorites, others,
+        TitleList.GetResetRows(filtered) }, TitleList.GetGroupHeaders(others)),
         ScrollBoxConstants.RetainScrollPosition)
 end
 
@@ -116,7 +117,12 @@ local function InitRow(row, elementData)
             TitleList.FitFont(row.Text, row.Fill)
         end)
         row:SetScript("OnClick", function()
-            Choose(row.choice)
+            if row.choice == Titles.RESET_FILTERS then
+                PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+                TitleList.ResetFilters()
+            else
+                Choose(row.choice)
+            end
         end)
         row:SetScript("OnEnter", function()
             UpdateRow(row)

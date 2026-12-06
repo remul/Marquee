@@ -10,4 +10,7 @@
     <Binding name="MARQUEE_RANDOM_FAVORITE" category="BINDING_CATEGORY_MARQUEE">
         Marquee_WearRandomFavorite()
     </Binding>
+    <Binding name="MARQUEE_PREVIOUS_TITLE" category="BINDING_CATEGORY_MARQUEE">
+        Marquee_WearPreviousTitle()
+    </Binding>
 </Bindings>

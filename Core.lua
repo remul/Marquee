@@ -34,6 +34,8 @@ local CHAR_DEFAULTS = {
     favoriteTitles = {},
     -- The outfit last seen worn (activeOutfitID, nil until then), to tell when the game puts on
     -- another one (see SituationTitles).
+    -- The title worn before the current one (previousTitle: a title's ID or Titles.NO_TITLE, nil
+    -- until the title first changes), for Previous title (see Titles.SetupPrevious).
 }
 
 local function ApplyDefaults(target, defaults)
@@ -194,6 +196,17 @@ function ns.WearRandomTitle(favoritesOnly)
     end
 end
 
+-- Wears the title worn before the current one and says which, or that there's none. Needs a click
+-- or key press (see Titles.WearPrevious).
+function ns.WearPreviousTitle()
+    local titleID = ns.Titles.WearPrevious()
+    if titleID then
+        ns:Print(format(L["Your title is now %s."], ns.Titles.GetChoiceName(titleID)))
+    else
+        ns:Print(L["You have no previous title to go back to."])
+    end
+end
+
 -- Lifecycle
 function ns:ADDON_LOADED(loadedName)
     if loadedName ~= addonName then
@@ -208,6 +221,10 @@ function ns:ADDON_LOADED(loadedName)
     self.db = MarqueeDB
     self.charDb = MarqueeCharDB
     ns.Options:Setup()
+    -- The title worn before each change, once the character's title is known.
+    if ns.Client.hasTitles then
+        EventUtil.ContinueOnPlayerLogin(ns.Titles.SetupPrevious)
+    end
 
     -- The Character window comes with Blizzard_UIPanels_Game; Marquee adds to its Titles list
     -- where the game has one (see Client).
@@ -243,6 +260,7 @@ _G.BINDING_CATEGORY_MARQUEE = ns.TITLE
 _G.BINDING_NAME_MARQUEE_OPEN_TITLES = L["Open your titles"]
 _G.BINDING_NAME_MARQUEE_RANDOM_TITLE = L["Wear a random title"]
 _G.BINDING_NAME_MARQUEE_RANDOM_FAVORITE = L["Wear a random favorite title"]
+_G.BINDING_NAME_MARQUEE_PREVIOUS_TITLE = L["Wear the previous title"]
 
 _G.Marquee_OpenTitles = function()
     ns:Debug("Key binding: open titles")
@@ -259,6 +277,11 @@ _G.Marquee_WearRandomFavorite = function()
     ns.WearRandomTitle(true)
 end
 
+_G.Marquee_WearPreviousTitle = function()
+    ns:Debug("Key binding: previous title")
+    ns.WearPreviousTitle()
+end
+
 -- Slash commands
 SLASH_MARQUEE1 = "/marquee"
 
@@ -271,6 +294,8 @@ SlashCmdList.MARQUEE = function(msg)
         ns.WearRandomTitle(false)
     elseif cmd:match("^random%s+fav") then
         ns.WearRandomTitle(true)
+    elseif cmd == "previous" then
+        ns.WearPreviousTitle()
     elseif cmd == "debug" then
         ns.db.debug = not ns.db.debug
         ns:Print(L["Debug"], ns.db.debug and L["enabled"] or L["disabled"])
@@ -281,6 +306,7 @@ SlashCmdList.MARQUEE = function(msg)
         print(L["  /marquee - open your titles"])
         print(L["  /marquee random - wear a random title"])
         print(L["  /marquee random favorite - wear a random favorite title"])
+        print(L["  /marquee previous - wear the previous title"])
         print(L["  /marquee debug - toggle debug output"])
         if ns.Test then
             ns.Test.PrintHelp()

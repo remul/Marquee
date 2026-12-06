@@ -263,9 +263,8 @@ local function TagMatches(tag, getName, search)
     return matches
 end
 
--- True if the title passes the filters (hidden titles too), and its name, expansion or activity
--- contains the (lowercase) search: "legion" finds Legion's titles, "pvp" the PvP ones.
-function Titles.Passes(titleID, name, search)
+-- True if the title passes the filters: its expansion, its activity and hidden titles.
+function Titles.PassesFilters(titleID)
     if not Titles.PassesHidden(titleID) then
         return false
     end
@@ -273,12 +272,16 @@ function Titles.Passes(titleID, name, search)
     if expansion and not Titles.IsExpansionShown(expansion) then
         return false
     end
-    if not Titles.IsActivityShown(activity) then
-        return false
-    end
+    return Titles.IsActivityShown(activity)
+end
+
+-- True if the title's name, expansion or activity contains the (lowercase) search: "legion" finds
+-- Legion's titles, "pvp" the PvP ones. Every title matches an empty search.
+function Titles.MatchesSearch(titleID, name, search)
     if search == "" or Contains(name, search) then
         return true
     end
+    local expansion, activity = Titles.GetTags(titleID)
     return (expansion and TagMatches(expansion, Titles.GetExpansionName, search))
         or TagMatches(activity, Titles.GetActivityName, search)
 end
@@ -310,6 +313,10 @@ end
 Titles.NO_TITLE = -1
 Titles.RANDOM = -2
 Titles.RANDOM_FAVORITE = -3
+-- For the lists' last row while filters hide titles: reset them.
+Titles.RESET_FILTERS = -4
+-- For the Titles list's row that wears the title worn before (see GetPrevious).
+Titles.PREVIOUS = -5
 -- For outfits: keep the title worn.
 Titles.KEEP = 0
 
@@ -371,7 +378,62 @@ function Titles.Wear(choice)
     return nil
 end
 
--- A choice's name: the title, "No Title", "Random" or "Random Favorite".
+-- The title worn now, as a choice: its ID, or NO_TITLE for none.
+local function GetCurrentChoice()
+    local current = GetCurrentTitle()
+    return current > 0 and current or Titles.NO_TITLE
+end
+
+-- The title worn last seen (see SetupPrevious), to tell when it changes.
+local lastTitle
+
+-- Remembers the title worn before each change, for the character (ns.charDb.previousTitle): from
+-- the Titles list, Random, an outfit, a key binding or another addon. Called once the player has
+-- logged in.
+function Titles.SetupPrevious()
+    lastTitle = GetCurrentChoice()
+    -- Blizzard's Titles list also learns of a new title this way.
+    ns:RegisterEvent("UNIT_NAME_UPDATE", function(unit)
+        if unit ~= "player" then
+            return
+        end
+        local current = GetCurrentChoice()
+        if current ~= lastTitle then
+            ns:Debug("Title changed from", Titles.GetChoiceName(lastTitle), "to", Titles.GetChoiceName(current))
+            ns.charDb.previousTitle = lastTitle
+            lastTitle = current
+            -- Blizzard redraws its Titles list for the event too, maybe before this ran, so the
+            -- Previous title row is redrawn here.
+            ns.TitleList.RefreshAll()
+        end
+    end)
+end
+
+-- The title worn before the current one (NO_TITLE for none), or nil: none yet, the same as now, or
+-- one the character doesn't have anymore.
+function Titles.GetPrevious()
+    local previous = ns.charDb.previousTitle
+    if type(previous) ~= "number" or previous == GetCurrentChoice() then
+        return nil
+    end
+    if previous == Titles.NO_TITLE or IsTitleKnown(previous) then
+        return previous
+    end
+    return nil
+end
+
+-- Wears the title worn before the current one; again, it swaps back. Needs a click or key press
+-- (see WearRandom). Returns the title worn, or nil if there's no previous title.
+function Titles.WearPrevious()
+    local previous = Titles.GetPrevious()
+    if previous then
+        SetCurrentTitle(previous)
+    end
+    return previous
+end
+
+-- A choice's name: the title, "No Title", "Random", "Random Favorite", "Reset filters", or for
+-- PREVIOUS the previous title's.
 function Titles.GetChoiceName(choice)
     if choice == Titles.KEEP then
         return L["Don't change"]
@@ -381,6 +443,11 @@ function Titles.GetChoiceName(choice)
         return L["Random"]
     elseif choice == Titles.RANDOM_FAVORITE then
         return L["Random Favorite"]
+    elseif choice == Titles.RESET_FILTERS then
+        return L["Reset filters"]
+    elseif choice == Titles.PREVIOUS then
+        local previous = Titles.GetPrevious()
+        return previous and Titles.GetChoiceName(previous) or "?"
     end
     local name = GetTitleName(choice)
     return name and strtrim(name) or "?"

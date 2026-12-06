@@ -94,6 +94,9 @@ local function PrintStatus()
     local current = GetCurrentTitle()
     Line("Titles", format("%d known, wearing: %s", #Titles.GetKnownTitleIDs(),
         current > 0 and Titles.GetChoiceName(current) or PLAYER_TITLE_NONE))
+    local previous = Titles.GetPrevious()
+    Line("Previous title", previous and Titles.GetChoiceName(previous)
+        or format("none (saved: %s)", tostring(ns.charDb.previousTitle)))
     local own = Titles.HasOwnFavorites()
     Line("Favorites", format("%d (%s)", Count(own and ns.charDb.favoriteTitles or ns.db.favoriteTitles),
         own and "this character's own" or "shared"))

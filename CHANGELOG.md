@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- Updated for patch 12.1.7.
+
 ## 0.4.0
 
 - **WoW Forever**: Marquee runs there too. The Filter menu offers only the expansions and
